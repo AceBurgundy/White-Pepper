@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:white_pepper/main.dart';
+import 'package:white_pepper/models/scan_configuration_model.dart';
 import 'package:white_pepper/providers/app_state.dart';
 import 'package:white_pepper/widgets/icons/animated_line_icons/animated_line_icons.dart';
 
@@ -212,6 +213,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('Start Optical Scan'), findsOneWidget);
+
+        // Exercise Legal 2-Pass Stitch workflow instructions & schematic at mobile resolution
+        appState.selectWorkflow(WorkflowType.legalStitch);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        appState.beginInstructionsWorkflow();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('TOP 11"'), findsOneWidget);
       }
     },
   );
