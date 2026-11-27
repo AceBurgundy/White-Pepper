@@ -53,6 +53,8 @@ class AppState extends ChangeNotifier {
   final List<String> _generatedFiles = <String>[];
   IpcEvent? _activeIpcEvent;
   String? _lastGeneratedFilePath;
+  DateTime? _lastErrorRecordedTime;
+  String? _lastErrorRecordedMessage;
 
   int _currentStepIndex = 0;
   bool _isAwaitingUserConfirmation = true;
@@ -84,6 +86,8 @@ class AppState extends ChangeNotifier {
   List<String> get generatedFiles => List<String>.unmodifiable(_generatedFiles);
   IpcEvent? get activeIpcEvent => _activeIpcEvent;
   String? get lastGeneratedFilePath => _lastGeneratedFilePath;
+  DateTime? get lastErrorRecordedTime => _lastErrorRecordedTime;
+  String? get lastErrorRecordedMessage => _lastErrorRecordedMessage;
   int get currentStepIndex => _currentStepIndex;
   bool get isAwaitingUserConfirmation => _isAwaitingUserConfirmation;
   bool get isScannerOnline => _isScannerOnline;
@@ -622,6 +626,13 @@ class AppState extends ChangeNotifier {
           } else if (event.type == IpcEventType.error) {
             _scanButtonState = ProgressButtonState.error;
             _isAwaitingUserConfirmation = true;
+            final String recentLogs = _consoleLogs.length > 10
+                ? _consoleLogs.sublist(_consoleLogs.length - 10).join('\n')
+                : _consoleLogs.join('\n');
+            _logErrorToFile(
+              'IPC error event encountered: ${event.message}',
+              details: recentLogs,
+            );
           }
           if (event.outputPath != null && event.outputPath!.isNotEmpty) {
             _recordGeneratedFile(event.outputPath!);
@@ -643,6 +654,13 @@ class AppState extends ChangeNotifier {
             if (exitCode != null && exitCode != 0) {
               _scanButtonState = ProgressButtonState.error;
               _isAwaitingUserConfirmation = true;
+              final String latestErrorLogs = _consoleLogs.length > 20
+                  ? _consoleLogs.sublist(_consoleLogs.length - 20).join('\n')
+                  : _consoleLogs.join('\n');
+              _logErrorToFile(
+                'Subprocess failed with exit code $exitCode',
+                details: latestErrorLogs,
+              );
             }
           }
           notifyListeners();
@@ -651,6 +669,10 @@ class AppState extends ChangeNotifier {
           _consoleLogs.add('[ERROR] $error');
           _scanButtonState = ProgressButtonState.error;
           _isAwaitingUserConfirmation = true;
+          _logErrorToFile(
+            'Stream communication error: $error',
+            details: error.toString(),
+          );
           notifyListeners();
         },
         onDone: () {
@@ -670,6 +692,10 @@ class AppState extends ChangeNotifier {
       _consoleLogs.add('[EXECUTION EXCEPTION] $exception');
       _scanButtonState = ProgressButtonState.error;
       _isAwaitingUserConfirmation = true;
+      _logErrorToFile(
+        'Subprocess execution exception: $exception',
+        details: exception.toString(),
+      );
       notifyListeners();
     }
   }
@@ -707,6 +733,37 @@ class AppState extends ChangeNotifier {
     _lastGeneratedFilePath = path;
     if (!_generatedFiles.contains(path)) {
       _generatedFiles.add(path);
+    }
+  }
+
+  void _logErrorToFile(String summary, {String? details}) {
+    final DateTime now = DateTime.now();
+    _lastErrorRecordedTime = now;
+    _lastErrorRecordedMessage = summary;
+
+    try {
+      final String logDirPath = _processService.projectRoot;
+      final File errorLogFile = File(p.join(logDirPath, 'error.log'));
+
+      final String timeIso = now.toIso8601String();
+      final StringBuffer buffer = StringBuffer();
+      buffer.writeln('================================================================================');
+      buffer.writeln('[$timeIso] ERROR OCCURRED');
+      buffer.writeln('Summary: $summary');
+      if (details != null && details.trim().isNotEmpty) {
+        buffer.writeln('Details:');
+        buffer.writeln(details.trim());
+      }
+      buffer.writeln('================================================================================\n');
+
+      errorLogFile.writeAsStringSync(
+        buffer.toString(),
+        mode: FileMode.append,
+        flush: true,
+      );
+      debugPrint('[ErrorLogger] Appended error to ${errorLogFile.path}');
+    } catch (logError) {
+      debugPrint('[ErrorLogger] Failed to write error.log: $logError');
     }
   }
 
@@ -765,6 +822,10 @@ class AppState extends ChangeNotifier {
         _scanButtonState = ProgressButtonState.error;
         _consoleLogs.add('[ERROR] Failed to save batch images: $saveException');
         _isAwaitingUserConfirmation = true;
+        _logErrorToFile(
+          'Failed to save batch images: $saveException',
+          details: saveException.toString(),
+        );
         notifyListeners();
       }
       return;
