@@ -84,19 +84,6 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     return '';
   }
 
-  String _findLatestErrorLog(AppState state) {
-    if (state.consoleLogs.isEmpty) return '';
-    for (int index = state.consoleLogs.length - 1; index >= 0; index--) {
-      final String rawLine = state.consoleLogs[index].trim();
-      if (rawLine.contains('[Error]') ||
-          rawLine.contains('[ERROR]') ||
-          rawLine.contains('Exception') ||
-          rawLine.contains('Error:')) {
-        return rawLine.replaceAll('[Error]', '').replaceAll('[ERROR]', '').trim();
-      }
-    }
-    return '';
-  }
 
   String _resolveTopTitle(
     AppState state,
@@ -136,6 +123,20 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     return currentStep.actionButtonLabel;
   }
 
+  String _formatErrorRecordedTime(DateTime? recordedTime) {
+    if (recordedTime == null) {
+      return 'Error has been saved to error.log';
+    }
+    final int hour = recordedTime.hour;
+    final int minute = recordedTime.minute;
+    final int second = recordedTime.second;
+    final String period = hour >= 12 ? 'PM' : 'AM';
+    final int displayHour = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
+    final String displayMinute = minute.toString().padLeft(2, '0');
+    final String displaySecond = second.toString().padLeft(2, '0');
+    return 'Error at $displayHour:$displayMinute:$displaySecond $period has been saved';
+  }
+
   String _resolveTopSubtitle(
     AppState state,
     bool isProcessing,
@@ -143,11 +144,7 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     bool isError,
   ) {
     if (isError) {
-      final String latestError = _findLatestErrorLog(state);
-      if (latestError.isNotEmpty) {
-        return latestError;
-      }
-      return 'An error occurred during scanning. Check hardware connection.';
+      return _formatErrorRecordedTime(state.lastErrorRecordedTime);
     }
     if (isCompleted) {
       if (state.config.workflowType == WorkflowType.compilePdf) {
@@ -971,10 +968,10 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                   )
                 else if (currentStep.schematicMode == 'legal_pass_2')
                   Positioned(
-                    top: 24,
+                    top: 6,
                     left: 6,
                     right: 6,
-                    bottom: 6,
+                    bottom: 24,
                     child: Container(
                       decoration: BoxDecoration(
                         color: DesignTokens.accentYellow.withValues(alpha: 0.55),

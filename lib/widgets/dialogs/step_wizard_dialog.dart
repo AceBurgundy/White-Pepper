@@ -158,10 +158,10 @@ class StepWizardDialog extends StatelessWidget {
                                 ),
                               ),
                               Positioned(
-                                top: step == 1 ? 4 : 40,
+                                top: 4,
                                 left: 4,
                                 right: 4,
-                                bottom: step == 1 ? 40 : 4,
+                                bottom: 40,
                                 child: Container(
                                   decoration: BoxDecoration(
                                     color: DesignTokens.accentYellow.withValues(alpha: 0.35),
