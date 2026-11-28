@@ -6,7 +6,7 @@ Built specifically for Windows 10/11 x64, **White Pepper** brings an edge-to-edg
 
 * **Homepage & Interactive Documentation**: [https://aceburgundy.github.io/White-Pepper/](https://aceburgundy.github.io/White-Pepper/)
 * **Standalone CLI Engine Repository**: [https://github.com/AceBurgundy/White-Pepper-CLI](https://github.com/AceBurgundy/White-Pepper-CLI)
-* **Latest GitHub Release (`v1.3.0`)**: [https://github.com/AceBurgundy/White-Pepper/releases/tag/v1.3.0](https://github.com/AceBurgundy/White-Pepper/releases/tag/v1.3.0)
+* **Latest GitHub Release (`v1.4.0`)**: [https://github.com/AceBurgundy/White-Pepper/releases/tag/v1.4.0](https://github.com/AceBurgundy/White-Pepper/releases/tag/v1.4.0)
 
 ---
 
@@ -23,7 +23,7 @@ Before installing or running from source, ensure your environment meets the mini
 
 Download the standalone, digitally compiled installer executable from the GitHub Releases portal:
 
-1. Download [`WhitePepper-Desktop-Setup-v1.3.0.exe`](https://github.com/AceBurgundy/White-Pepper/releases/download/v1.3.0/WhitePepper-Desktop-Setup-v1.3.0.exe).
+1. Download [`WhitePepper-Desktop-Setup-v1.4.0.exe`](https://github.com/AceBurgundy/White-Pepper/releases/download/v1.4.0/WhitePepper-Desktop-Setup-v1.4.0.exe).
 2. Run the installer setup wizard. It automatically configures desktop shortcuts, registers start menu entries, and bundles all required Flutter engine DLLs and Python acquisition hooks.
 3. Launch **White Pepper** from your desktop or start menu.
 

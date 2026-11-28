@@ -2,7 +2,7 @@
 ; Author: AceBurgundy <Samadriansabalo99@gmail.com>
 
 #define MyAppName "White Pepper Scanner Suite"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "AceBurgundy"
 #define MyAppURL "https://github.com/AceBurgundy/white_pepper"
 #define MyAppExeName "white_pepper.exe"
@@ -31,13 +31,13 @@ UninstallDisplayIcon={app}\app_icon.ico
 UninstallDisplayName={#MyAppName}
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=1.3.0.0
+VersionInfoVersion=1.4.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=White Pepper Scanner Suite Setup
 VersionInfoTextVersion={#MyAppVersion}
 VersionInfoCopyright=Copyright (C) 2026 AceBurgundy
 VersionInfoProductName=White Pepper Scanner Suite
-VersionInfoProductVersion=1.3.0.0
+VersionInfoProductVersion=1.4.0.0
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

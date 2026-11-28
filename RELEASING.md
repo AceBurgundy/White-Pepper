@@ -9,15 +9,15 @@ This document outlines the build and release workflow for packaging the White Pe
 The repository includes a GitHub Actions workflow at [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) that triggers automatically when a version tag is pushed:
 
 ```bash
-git tag -a v1.3.0 -m "Release v1.3.0 milestone"
-git push origin v1.3.0
+git tag -a v1.4.0 -m "Release v1.4.0 milestone"
+git push origin v1.4.0
 ```
 
 GitHub Actions will automatically:
 1. Check out the repository and nested `scripts/` submodule.
 2. Set up Flutter and run `flutter analyze` and `flutter test`.
 3. Compile the production binary via `flutter build windows --release`.
-4. Run Inno Setup Compiler (`ISCC.exe`) to generate `WhitePepper-Desktop-Setup-v1.3.0.exe`.
+4. Run Inno Setup Compiler (`ISCC.exe`) to generate `WhitePepper-Desktop-Setup-v1.4.0.exe`.
 5. Compress a portable ZIP archive `WhitePepper-Desktop-Portable.zip`.
 6. Publish both artifacts directly to the GitHub Release.
 
@@ -44,5 +44,5 @@ powershell -ExecutionPolicy Bypass -File installer\build_desktop_installer.ps1 -
 
 The resulting installer is saved in:
 ```text
-installer\output\WhitePepper-Desktop-Setup-v1.3.0.exe
+installer\output\WhitePepper-Desktop-Setup-v1.4.0.exe
 ```
