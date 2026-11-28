@@ -439,7 +439,105 @@ class OptionsScreen extends StatelessWidget {
 
   Widget _buildDrawerAndSummaryBar(AppState state, bool isDark) {
     final ScanConfigurationModel config = state.config;
+    final List<PeaPodToolType> tools = state.availableTools;
     final String dpiLabel = config.dpi <= 0 ? 'Auto Quality' : '${config.dpi} DPI';
+    final int fractionDigits = config.units == 'in' ? 1 : 0;
+
+    final List<Widget> activeBadges = <Widget>[
+      _buildSummaryBadge(
+        isDark: isDark,
+        label: 'Paper',
+        value: PeaPodDrawer.formatPresetTitle(config.paperSize),
+      ),
+      if (config.paperSize == 'custom')
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Size',
+          value:
+              '${config.customWidth.toStringAsFixed(fractionDigits)} × ${config.customHeight.toStringAsFixed(fractionDigits)} ${config.units}',
+        ),
+      if (config.offsetX > 0 || config.offsetY > 0)
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Offset',
+          value:
+              '+${config.offsetX.toStringAsFixed(fractionDigits)}, +${config.offsetY.toStringAsFixed(fractionDigits)} ${config.units}',
+        ),
+      if (config.workflowType == WorkflowType.compilePdf)
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Fit Mode',
+          value: PeaPodDrawer.formatPresetTitle(config.fitMode),
+        ),
+      _buildSummaryBadge(
+        isDark: isDark,
+        label: 'Quality',
+        value: dpiLabel,
+      ),
+      _buildSummaryBadge(
+        isDark: isDark,
+        label: 'Color',
+        value: PeaPodDrawer.formatPresetTitle(config.colorMode),
+      ),
+      if (config.brightness != 0)
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Brightness',
+          value: '${config.brightness > 0 ? "+" : ""}${config.brightness}',
+        ),
+      if (config.contrast != 0)
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Contrast',
+          value: '${config.contrast > 0 ? "+" : ""}${config.contrast}',
+        ),
+      if (tools.contains(PeaPodToolType.timer))
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Timer',
+          value: config.intervalSeconds > 0
+              ? '${config.intervalSeconds}s'
+              : 'Manual',
+        ),
+      if (tools.contains(PeaPodToolType.rotate) || config.rotation > 0)
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Rotate',
+          value: '${config.rotation}°',
+        ),
+      if (tools.contains(PeaPodToolType.crop))
+        if (config.workflowType == WorkflowType.compilePdf)
+          _buildSummaryBadge(
+            isDark: isDark,
+            label: 'Geometry',
+            value: config.marginMm > 0
+                ? 'Margin ${config.marginMm.toStringAsFixed(1)} mm'
+                : '0.0 mm Margin',
+          )
+        else if (config.workflowType != WorkflowType.cardDuplex)
+          _buildSummaryBadge(
+            isDark: isDark,
+            label: 'Geometry',
+            value: config.autoCrop ? 'Trim Borders' : 'Full Region',
+          ),
+      if (config.workflowType == WorkflowType.cardDuplex) ...<Widget>[
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Card',
+          value: config.cardDuplexTwoSided ? '2-Sided' : '1-Sided',
+        ),
+        _buildSummaryBadge(
+          isDark: isDark,
+          label: 'Card Bg',
+          value: PeaPodDrawer.formatPresetTitle(config.cardBackground),
+        ),
+      ],
+      _buildSummaryBadge(
+        isDark: isDark,
+        label: 'Format',
+        value: '.${config.format.toUpperCase()}',
+      ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -479,28 +577,7 @@ class OptionsScreen extends StatelessWidget {
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 6,
-                  children: <Widget>[
-                    _buildSummaryBadge(
-                      isDark: isDark,
-                      label: 'Paper',
-                      value: PeaPodDrawer.formatPresetTitle(config.paperSize),
-                    ),
-                    _buildSummaryBadge(
-                      isDark: isDark,
-                      label: 'Quality',
-                      value: dpiLabel,
-                    ),
-                    _buildSummaryBadge(
-                      isDark: isDark,
-                      label: 'Color',
-                      value: PeaPodDrawer.formatPresetTitle(config.colorMode),
-                    ),
-                    _buildSummaryBadge(
-                      isDark: isDark,
-                      label: 'Format',
-                      value: '.${config.format.toUpperCase()}',
-                    ),
-                  ],
+                  children: activeBadges,
                 ),
               ),
             ],

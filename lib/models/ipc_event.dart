@@ -3,6 +3,7 @@ enum IpcEventType {
   stitching,
   completed,
   error,
+  printerBusy,
   unknown,
 }
 
@@ -28,6 +29,10 @@ class IpcEvent {
         type = IpcEventType.completed;
       case 'error':
         type = IpcEventType.error;
+      case 'printer_busy':
+      case 'printerbusy':
+      case 'busy':
+        type = IpcEventType.printerBusy;
       default:
         type = IpcEventType.unknown;
     }

@@ -133,23 +133,27 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
 
   String _resolveHeaderTooltip(String sectionTitle) {
     return switch (sectionTitle) {
-      'Multi-Page Scan Timer' =>
+      'Batch Output Format' =>
+        'PDF outputs (.pdf) are compiled and merged into a single multi-page document. Image formats (.png, .jpg, .tiff) are saved as individual discrete image files for each scanned page.',
+      'Multi-Page Scan Timer' || 'Card Flip Countdown Timer' =>
         'Automatically triggers subsequent scans after a countdown interval, allowing hands-free document feeds.',
       'Paper Size & Presets' || 'Scanner Paper Size' =>
         'Standardized document dimensions and flatbed platen coverage presets.',
+      'Basic Scan Preset' =>
+        'Quick one-tap presets for high-resolution color, black & white document text, or standard daily scans.',
       'Document Page Size & Fit Mode' =>
         'Target PDF sheet dimensions and how scans are scaled or stretched onto the page.',
       'ID Card Sizing & Preset' =>
         'Pre-calibrated bounding profiles for standard driver licenses, national IDs, and badges.',
-      'Duplex Card Placement' =>
-        'Configures front and back side registration alignment on the scanner platen glass.',
+      'Duplex Card Placement' || 'Card Alignment & Geometry' =>
+        'Configures front and back side registration alignment, deskew straightening, and corner masking on the scanner glass.',
       'Booklet Splitter Orientation' =>
         'Splits folded booklet scans along the centerline vertically or horizontally into ordered pages.',
       'Legal Dual-Pass Stitcher' =>
         'Merges two overlapping scans into an aligned, seamless 14-inch legal document.',
-      'Optical DPI Resolution' =>
+      'Optical DPI Resolution' || 'Scan Resolution (DPI)' =>
         'Hardware optical sensor sampling density. Higher DPI captures finer detail at larger file sizes.',
-      'Color Mode & Tone' =>
+      'Color Mode & Tone' || 'Color Mode & Exposure' =>
         'Select 24-bit full color, 8-bit grayscale, or 1-bit high-contrast black & white.',
       'Brightness Adjustment' =>
         'Lightens or darkens raw optical sensor exposures to correct under- or over-exposed media.',
@@ -157,16 +161,20 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
         'Accentuates separation between light backgrounds and dark text to maximize legibility.',
       'Scan Dimensions & Units' =>
         'Custom width, height, and offset margins in inches or millimeters.',
-      'Hardware Rotation' =>
+      'Hardware Rotation' || 'Page Orientation & Rotation' =>
         'Applies 90°, 180°, or 270° clockwise hardware rotation directly at capture time.',
+      'Page Margin Bleed' =>
+        'Adds a uniform white margin border around each page in the compiled PDF document.',
+      'Automatic Border Trimming' =>
+        'Automatically detects document edges and trims away surrounding scanner glass borders.',
       'Fit Mode' =>
         'Determines how scanned pages are framed and scaled on the output virtual sheet.',
       'File Name' =>
         'Custom base name for the saved scan. Leave empty to use standard automated naming.',
       'PDF Document Name' =>
         'Custom base name for the compiled multi-page PDF document.',
-      'Output File Name' =>
-        'Specify a custom name for the saved file. Leave empty to use auto-generated naming.',
+      'Output File Name' || 'Output File & Storage' =>
+        'Specify the output format, custom file name prefix, and destination folder.',
       _ => 'Configure settings and parameters for this scan workflow.',
     };
   }
@@ -451,6 +459,7 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
           const SizedBox(height: 6),
           TextField(
             controller: _prefixController,
+            cursorColor: isDark ? DesignTokens.accentYellow : DesignTokens.onyx,
             onChanged: (String value) {
               config.fileNamePrefix = value;
               onConfigChanged(config);
@@ -462,9 +471,11 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
             ),
             decoration: InputDecoration(
               hintText: 'e.g. Scanned_Batch or Tax_Invoices',
-              hintStyle: const TextStyle(
+              hintStyle: TextStyle(
                 fontSize: 12,
-                color: DesignTokens.neutralGraySixHundred,
+                color: isDark
+                    ? DesignTokens.neutralGrayFourHundred
+                    : DesignTokens.neutralGraySixHundred,
               ),
               suffixText: '.${config.format.toLowerCase()}',
               suffixStyle: TextStyle(
@@ -743,6 +754,7 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
         const SizedBox(height: 6),
         TextField(
           controller: _prefixController,
+          cursorColor: isDark ? DesignTokens.accentYellow : DesignTokens.onyx,
           onChanged: (String value) {
             config.fileNamePrefix = value;
             onConfigChanged(config);
@@ -754,9 +766,11 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
           ),
           decoration: InputDecoration(
             hintText: 'e.g. Scanned_Document or Receipt_01',
-            hintStyle: const TextStyle(
+            hintStyle: TextStyle(
               fontSize: 12,
-              color: DesignTokens.neutralGraySixHundred,
+              color: isDark
+                  ? DesignTokens.neutralGrayFourHundred
+                  : DesignTokens.neutralGraySixHundred,
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
@@ -1146,6 +1160,131 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (config.workflowType == WorkflowType.customPlaten) ...<Widget>[
+          _buildDrawerHeader(
+            isDark: isDark,
+            title: 'Scan Dimensions & Units',
+            badgeValue:
+                '${config.units == 'in' ? config.customWidth.toStringAsFixed(1) : config.customWidth.toStringAsFixed(0)} × ${config.units == 'in' ? config.customHeight.toStringAsFixed(1) : config.customHeight.toStringAsFixed(0)} ${config.units}',
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Width: ${config.units == 'in' ? config.customWidth.toStringAsFixed(1) : config.customWidth.toStringAsFixed(0)} ${config.units}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? DesignTokens.neutralGrayFourHundred
+                            : DesignTokens.neutralGrayEightHundred,
+                      ),
+                    ),
+                    _buildYellowSlider(
+                      isDark: isDark,
+                      value: config.customWidth,
+                      min: config.units == 'in' ? 1.0 : 20.0,
+                      max: config.units == 'in' ? 8.5 : 216.0,
+                      onChanged: (double sliderValue) {
+                        config.customWidth = sliderValue;
+                        onConfigChanged(config);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Height: ${config.units == 'in' ? config.customHeight.toStringAsFixed(1) : config.customHeight.toStringAsFixed(0)} ${config.units}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? DesignTokens.neutralGrayFourHundred
+                            : DesignTokens.neutralGrayEightHundred,
+                      ),
+                    ),
+                    _buildYellowSlider(
+                      isDark: isDark,
+                      value: config.customHeight,
+                      min: config.units == 'in' ? 1.0 : 20.0,
+                      max: config.units == 'in' ? 11.7 : 297.0,
+                      onChanged: (double sliderValue) {
+                        config.customHeight = sliderValue;
+                        onConfigChanged(config);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Left Offset: ${config.units == 'in' ? config.offsetX.toStringAsFixed(1) : config.offsetX.toStringAsFixed(0)} ${config.units}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? DesignTokens.neutralGrayFourHundred
+                            : DesignTokens.neutralGrayEightHundred,
+                      ),
+                    ),
+                    _buildYellowSlider(
+                      isDark: isDark,
+                      value: config.offsetX,
+                      min: 0.0,
+                      max: config.units == 'in' ? 6.0 : 150.0,
+                      onChanged: (double sliderValue) {
+                        config.offsetX = sliderValue;
+                        onConfigChanged(config);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Top Offset: ${config.units == 'in' ? config.offsetY.toStringAsFixed(1) : config.offsetY.toStringAsFixed(0)} ${config.units}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark
+                            ? DesignTokens.neutralGrayFourHundred
+                            : DesignTokens.neutralGrayEightHundred,
+                      ),
+                    ),
+                    _buildYellowSlider(
+                      isDark: isDark,
+                      value: config.offsetY,
+                      min: 0.0,
+                      max: config.units == 'in' ? 9.0 : 200.0,
+                      onChanged: (double sliderValue) {
+                        config.offsetY = sliderValue;
+                        onConfigChanged(config);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
         _buildDrawerHeader(
           isDark: isDark,
           title: 'Automatic Border Trimming',
@@ -1223,6 +1362,7 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
             Expanded(
               child: TextField(
                 controller: _prefixController,
+                cursorColor: isDark ? DesignTokens.accentYellow : DesignTokens.onyx,
                 onChanged: (String value) {
                   config.fileNamePrefix = value;
                   onConfigChanged(config);
@@ -1237,13 +1377,15 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
                   labelStyle: TextStyle(
                     fontSize: 11,
                     color: isDark
-                        ? DesignTokens.neutralGrayFiveHundred
+                        ? DesignTokens.neutralGrayFourHundred
                         : DesignTokens.neutralGrayEightHundred,
                   ),
                   hintText: 'e.g. Scan_Document or National_ID',
-                  hintStyle: const TextStyle(
+                  hintStyle: TextStyle(
                     fontSize: 12,
-                    color: DesignTokens.neutralGraySixHundred,
+                    color: isDark
+                        ? DesignTokens.neutralGrayFourHundred
+                        : DesignTokens.neutralGraySixHundred,
                   ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -1274,6 +1416,7 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
             Expanded(
               child: TextField(
                 controller: _outputDirectoryController,
+                cursorColor: isDark ? DesignTokens.accentYellow : DesignTokens.onyx,
                 onChanged: (String value) {
                   config.outputDirectory = value;
                   onConfigChanged(config);
@@ -1287,7 +1430,7 @@ class _PeaPodDrawerState extends State<PeaPodDrawer> {
                   labelStyle: TextStyle(
                     fontSize: 11,
                     color: isDark
-                        ? DesignTokens.neutralGrayFiveHundred
+                        ? DesignTokens.neutralGrayFourHundred
                         : DesignTokens.neutralGrayEightHundred,
                   ),
                   contentPadding: const EdgeInsets.symmetric(

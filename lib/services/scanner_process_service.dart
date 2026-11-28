@@ -124,16 +124,86 @@ class ScannerProcessService {
     }
   }
 
-  /// Cancel or terminate the active process.
-  void cancelActiveProcess() {
-    if (_activeProcess != null) {
+  /// Cancel or terminate the active process and send an immediate abort to the hardware scanner.
+  Future<void> cancelActiveProcess({
+    String? esclHost,
+    int? esclPort,
+  }) async {
+    final int? processId = _activeProcess?.pid;
+    if (processId != null) {
       if (kDebugMode) {
-        debugPrint('[Subprocess Terminate] Sending SIGTERM/SIGKILL');
+        debugPrint('[Subprocess Terminate] Force-killing PID $processId process tree');
       }
-      _activeProcess!.kill(ProcessSignal.sigkill);
+      if (Platform.isWindows) {
+        try {
+          Process.runSync('taskkill', <String>['/F', '/T', '/PID', '$processId']);
+        } catch (killException) {
+          debugPrint('[Subprocess Terminate] taskkill failed: $killException');
+        }
+      }
+      try {
+        _activeProcess?.kill(ProcessSignal.sigkill);
+      } catch (killException) {
+        debugPrint('[Subprocess Terminate] kill failed: $killException');
+      }
       _activeProcess = null;
       _outputStreamController?.add('[aborted] Subprocess manually terminated.');
       _outputStreamController?.close();
+    }
+
+    // Immediately abort any active eSCL scan jobs on the wireless scanner hardware
+    final String targetHost = esclHost ?? '192.168.1.150';
+    final int targetPort = esclPort ?? 8080;
+    await abortEsclScanJobs(host: targetHost, port: targetPort);
+  }
+
+  /// Query scanner status and send HTTP DELETE to any active or pending eSCL scan jobs.
+  static Future<void> abortEsclScanJobs({
+    String host = '192.168.1.150',
+    int port = 8080,
+  }) async {
+    final HttpClient client = HttpClient()
+      ..connectionTimeout = const Duration(milliseconds: 1500);
+    try {
+      final Uri statusUri = Uri.parse('http://$host:$port/eSCL/ScannerStatus');
+      final HttpClientRequest request = await client.getUrl(statusUri);
+      final HttpClientResponse response = await request.close().timeout(
+        const Duration(milliseconds: 1500),
+      );
+      if (response.statusCode == 200) {
+        final String statusXml = await response.transform(utf8.decoder).join();
+        final RegExp jobUriRegex = RegExp(r'<pwg:JobUri>(.*?)</pwg:JobUri>');
+        final Iterable<Match> matches = jobUriRegex.allMatches(statusXml);
+        for (final Match match in matches) {
+          final String? jobPath = match.group(1);
+          if (jobPath != null && jobPath.trim().isNotEmpty) {
+            final String cleanPath = jobPath.trim();
+            final Uri deleteUri = cleanPath.startsWith('http')
+                ? Uri.parse(cleanPath)
+                : Uri.parse('http://$host:$port$cleanPath');
+            try {
+              final HttpClientRequest deleteRequest = await client.deleteUrl(deleteUri);
+              final HttpClientResponse deleteResponse = await deleteRequest.close().timeout(
+                const Duration(milliseconds: 1500),
+              );
+              await deleteResponse.drain<void>();
+              if (kDebugMode) {
+                debugPrint('[Hardware Abort] Sent DELETE $deleteUri -> ${deleteResponse.statusCode}');
+              }
+            } catch (deleteError) {
+              if (kDebugMode) {
+                debugPrint('[Hardware Abort] Failed to DELETE $deleteUri: $deleteError');
+              }
+            }
+          }
+        }
+      }
+    } catch (queryError) {
+      if (kDebugMode) {
+        debugPrint('[Hardware Abort] Failed to query ScannerStatus: $queryError');
+      }
+    } finally {
+      client.close(force: true);
     }
   }
 

@@ -250,12 +250,12 @@ class PlatenPreviewCanvas extends StatelessWidget {
                                     horizontal: 8,
                                     vertical: 6,
                                   ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        Text(
                                           titlePaperName,
                                           style: TextStyle(
                                             color: paperTextColor,
@@ -264,11 +264,8 @@ class PlatenPreviewCanvas extends StatelessWidget {
                                             letterSpacing: 0.2,
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
+                                        const SizedBox(height: 2),
+                                        Text(
                                           '${resolved.widthMm.toStringAsFixed(0)} × ${resolved.heightMm.toStringAsFixed(0)} mm',
                                           style: TextStyle(
                                             color: paperSubtextColor,
@@ -276,10 +273,10 @@ class PlatenPreviewCanvas extends StatelessWidget {
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      _buildColorModeStrip(colorMode),
-                                    ],
+                                        const SizedBox(height: 5),
+                                        _buildColorModeStrip(colorMode),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),

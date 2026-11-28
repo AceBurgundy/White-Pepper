@@ -55,6 +55,7 @@ class AppState extends ChangeNotifier {
   String? _lastGeneratedFilePath;
   DateTime? _lastErrorRecordedTime;
   String? _lastErrorRecordedMessage;
+  bool _isPrinterBusy = false;
 
   int _currentStepIndex = 0;
   bool _isAwaitingUserConfirmation = true;
@@ -64,6 +65,8 @@ class AppState extends ChangeNotifier {
   String _scannerModel = 'HP DeskJet / Wireless eSCL';
   String _scannerEndpoint = '192.168.1.150:8080';
   bool _isDarkMode = false;
+  int _globalDefaultDpi = 300;
+  int? _userFixedDpi;
 
   List<ScannerDeviceModel> _availableScanners = const <ScannerDeviceModel>[];
   ScannerDeviceModel? _activeScanner;
@@ -88,12 +91,14 @@ class AppState extends ChangeNotifier {
   String? get lastGeneratedFilePath => _lastGeneratedFilePath;
   DateTime? get lastErrorRecordedTime => _lastErrorRecordedTime;
   String? get lastErrorRecordedMessage => _lastErrorRecordedMessage;
+  bool get isPrinterBusy => _isPrinterBusy;
   int get currentStepIndex => _currentStepIndex;
   bool get isAwaitingUserConfirmation => _isAwaitingUserConfirmation;
   bool get isScannerOnline => _isScannerOnline;
   String get scannerModel => _scannerModel;
   String get scannerEndpoint => _scannerEndpoint;
   bool get isDarkMode => _isDarkMode;
+  int get globalDefaultDpi => _globalDefaultDpi;
 
   List<ScannerDeviceModel> get availableScanners => _availableScanners;
   ScannerDeviceModel? get activeScanner => _activeScanner;
@@ -138,6 +143,13 @@ class AppState extends ChangeNotifier {
       _isDarkMode = value;
       notifyListeners();
     }
+  }
+
+  void setGlobalDefaultDpi(int dpi) {
+    _globalDefaultDpi = dpi;
+    _userFixedDpi = dpi;
+    _config.dpi = dpi;
+    notifyListeners();
   }
 
   List<PeaPodToolType> get availableTools =>
@@ -396,12 +408,12 @@ class AppState extends ChangeNotifier {
     switch (workflow) {
       case WorkflowType.flatbed:
         _config.paperSize = 'a4';
-        _config.dpi = 300;
+        _config.dpi = _globalDefaultDpi;
         _config.format = 'pdf';
         _config.colorMode = 'color';
       case WorkflowType.cardDuplex:
         _config.paperSize = 'id-card';
-        _config.dpi = 600;
+        _config.dpi = _userFixedDpi ?? 600;
         _config.format = 'png';
         _config.cardBackground = 'transparent';
         _config.cardDuplexTwoSided = true;
@@ -410,12 +422,12 @@ class AppState extends ChangeNotifier {
         _cancelCardFlipTimer();
       case WorkflowType.legalStitch:
         _config.paperSize = 'legal';
-        _config.dpi = 300;
+        _config.dpi = _globalDefaultDpi;
         _config.format = 'pdf';
         _config.ipcMode = true;
       case WorkflowType.compilePdf:
         _config.paperSize = 'full';
-        _config.dpi = 300;
+        _config.dpi = _globalDefaultDpi;
         _config.fitMode = 'contain';
         _config.format = 'pdf';
         _config.intervalSeconds = 0;
@@ -433,7 +445,7 @@ class AppState extends ChangeNotifier {
           _config.customWidth = 152.0;
           _config.customHeight = 203.0;
         }
-        _config.dpi = 300;
+        _config.dpi = _globalDefaultDpi;
         _config.format = 'pdf';
     }
 
@@ -464,16 +476,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearPrinterBusy() {
+    _isPrinterBusy = false;
+    if (_scanButtonState == ProgressButtonState.error) {
+      _scanButtonState = ProgressButtonState.idle;
+    }
+    notifyListeners();
+  }
+
   /// Transitions from Options Screen to Step-by-Step Instructions Screen.
   void beginInstructionsWorkflow() {
     if (_processService.isRunning) {
-      _processService.cancelActiveProcess();
+      _processService.cancelActiveProcess(
+        esclHost: _config.selectedHost ?? (_activeScanner?.host.isNotEmpty == true ? _activeScanner!.host : '192.168.1.150'),
+        esclPort: _config.selectedPort ?? (_activeScanner?.port != null && _activeScanner!.port > 0 ? _activeScanner!.port : 8080),
+      );
     }
     _scanButtonState = ProgressButtonState.idle;
     _consoleLogs.clear();
     _generatedFiles.clear();
     _activeIpcEvent = null;
     _lastGeneratedFilePath = null;
+    _isPrinterBusy = false;
     _currentStepIndex = 0;
     _isAwaitingUserConfirmation = true;
     _pendingLegalInitialConfirmation = false;
@@ -623,7 +647,12 @@ class AppState extends ChangeNotifier {
             _currentStepIndex = workflowSteps.length - 1;
             _isAwaitingUserConfirmation = false;
             _scanButtonState = ProgressButtonState.completed;
+          } else if (event.type == IpcEventType.printerBusy) {
+            _isPrinterBusy = true;
+            _scanButtonState = ProgressButtonState.error;
+            _isAwaitingUserConfirmation = true;
           } else if (event.type == IpcEventType.error) {
+            _isPrinterBusy = _isBusyErrorText(event.message);
             _scanButtonState = ProgressButtonState.error;
             _isAwaitingUserConfirmation = true;
             final String recentLogs = _consoleLogs.length > 10
@@ -645,6 +674,9 @@ class AppState extends ChangeNotifier {
         (String line) {
           _consoleLogs.add(line);
           _extractSavedFilePathFromLog(line);
+          if (_isBusyErrorText(line)) {
+            _isPrinterBusy = true;
+          }
           if (line.startsWith('[exit] Process completed with code ')) {
             final String codeStr = line.replaceFirst(
               '[exit] Process completed with code ',
@@ -652,6 +684,9 @@ class AppState extends ChangeNotifier {
             ).trim();
             final int? exitCode = int.tryParse(codeStr);
             if (exitCode != null && exitCode != 0) {
+              if (exitCode == 2 || _consoleLogs.any(_isBusyErrorText)) {
+                _isPrinterBusy = true;
+              }
               _scanButtonState = ProgressButtonState.error;
               _isAwaitingUserConfirmation = true;
               final String latestErrorLogs = _consoleLogs.length > 20
@@ -667,6 +702,9 @@ class AppState extends ChangeNotifier {
         },
         onError: (dynamic error) {
           _consoleLogs.add('[ERROR] $error');
+          if (_isBusyErrorText(error.toString())) {
+            _isPrinterBusy = true;
+          }
           _scanButtonState = ProgressButtonState.error;
           _isAwaitingUserConfirmation = true;
           _logErrorToFile(
@@ -727,6 +765,21 @@ class AppState extends ChangeNotifier {
         }
       }
     }
+  }
+
+  bool _isBusyErrorText(String text) {
+    final String lower = text.toLowerCase();
+    return lower.contains('printer is currently busy') ||
+        lower.contains('scanner carriage busy') ||
+        lower.contains('carriage busy') ||
+        lower.contains('device busy') ||
+        lower.contains('devicebusy') ||
+        lower.contains('scannerbusy') ||
+        lower.contains('503') ||
+        lower.contains('service unavailable') ||
+        lower.contains('0x80210006') ||
+        lower.contains('printing') ||
+        lower.contains('[busy]');
   }
 
   void _recordGeneratedFile(String path) {
@@ -949,7 +1002,17 @@ class AppState extends ChangeNotifier {
     _cancelCardFlipTimer();
     _cleanUpCompilePdfStaging();
     _compilePdfPageCount = 0;
-    _processService.cancelActiveProcess();
+    _isPrinterBusy = false;
+    _processService.cancelActiveProcess(
+      esclHost: _config.selectedHost ??
+          (_activeScanner?.host.isNotEmpty == true
+              ? _activeScanner!.host
+              : '192.168.1.150'),
+      esclPort: _config.selectedPort ??
+          (_activeScanner?.port != null && _activeScanner!.port > 0
+              ? _activeScanner!.port
+              : 8080),
+    );
     _scanButtonState = ProgressButtonState.idle;
     _activeIpcEvent = null;
     _isAwaitingUserConfirmation = true;

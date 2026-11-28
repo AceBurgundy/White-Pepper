@@ -74,28 +74,27 @@ class _PeaPodWidgetState extends State<PeaPodWidget>
 
     _nudgeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(milliseconds: 750),
     );
     _nudgeOffset = TweenSequence<double>(<TweenSequenceItem<double>>[
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 0.0, end: 14.0)
+        tween: Tween<double>(begin: 0.0, end: -32.0)
             .chain(CurveTween(curve: Curves.easeOutCubic)),
         weight: 40,
       ),
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 14.0, end: -3.0)
-            .chain(CurveTween(curve: Curves.easeInOutCubic)),
-        weight: 35,
+        tween: ConstantTween<double>(-32.0),
+        weight: 15,
       ),
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: -3.0, end: 0.0)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 25,
+        tween: Tween<double>(begin: -32.0, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 45,
       ),
     ]).animate(_nudgeController);
 
     if (widget.tools.length > _visibleSlots) {
-      Future<void>.delayed(const Duration(milliseconds: 250), () {
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
         if (mounted) {
           _nudgeController.forward(from: 0.0);
         }
@@ -150,7 +149,18 @@ class _PeaPodWidgetState extends State<PeaPodWidget>
     final int slotCount = widget.tools.length < _visibleSlots
         ? widget.tools.length
         : _visibleSlots;
-    final List<PeaPodToolType> visibleTools = widget.tools.skip(_windowStartIndex).take(slotCount).toList();
+    final List<PeaPodToolType> visibleTools =
+        widget.tools.skip(_windowStartIndex).take(slotCount).toList();
+    final int nextHiddenIndex = _windowStartIndex + slotCount;
+    final PeaPodToolType? peekTool =
+        (hasHiddenOptions && nextHiddenIndex < widget.tools.length)
+            ? widget.tools[nextHiddenIndex]
+            : null;
+    final List<PeaPodToolType> trackTools = <PeaPodToolType>[
+      ...visibleTools,
+      ?peekTool,
+    ];
+    final double podWidth = slotCount * 64.0;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -171,49 +181,55 @@ class _PeaPodWidgetState extends State<PeaPodWidget>
         AnimatedBuilder(
           animation: Listenable.merge(<Listenable>[_dropletController, _nudgeController]),
           builder: (BuildContext context, Widget? child) {
-            return Transform.translate(
-              offset: Offset(_nudgeOffset.value, 0.0),
-              child: Transform.scale(
-                scaleX: _dropletScaleX.value,
-                scaleY: _dropletScaleY.value,
-                child: child,
+            return Transform.scale(
+              scaleX: _dropletScaleX.value,
+              scaleY: _dropletScaleY.value,
+              child: SizedBox(
+                width: podWidth,
+                height: 68,
+                child: CustomPaint(
+                  painter: _PeaPodMetaballPainter(
+                    nodeCount: visibleTools.length,
+                    isDark: isDark,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(34),
+                    child: Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: <Widget>[
+                        Positioned(
+                          left: 6.0 + _nudgeOffset.value,
+                          top: 8.0,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: List<Widget>.generate(trackTools.length, (int iterationIndex) {
+                              final PeaPodToolType tool = trackTools[iterationIndex];
+                              final bool isActive = tool == widget.selectedTool;
+
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  right: iterationIndex < trackTools.length - 1 ? 12 : 0,
+                                ),
+                                child: _PeaPodButton(
+                                  tool: tool,
+                                  isActive: isActive,
+                                  isDark: isDark,
+                                  onTap: () {
+                                    _dropletController.forward(from: 0.0);
+                                    widget.onToolSelected(tool);
+                                  },
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             );
           },
-          child: SizedBox(
-            height: 68,
-            child: CustomPaint(
-              painter: _PeaPodMetaballPainter(
-                nodeCount: visibleTools.length,
-                isDark: isDark,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List<Widget>.generate(visibleTools.length, (int iterationIndex) {
-                    final PeaPodToolType tool = visibleTools[iterationIndex];
-                    final bool isActive = tool == widget.selectedTool;
-
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        right: iterationIndex < visibleTools.length - 1 ? 12 : 0,
-                      ),
-                      child: _PeaPodButton(
-                        tool: tool,
-                        isActive: isActive,
-                        isDark: isDark,
-                        onTap: () {
-                          _dropletController.forward(from: 0.0);
-                          widget.onToolSelected(tool);
-                        },
-                      ),
-                    );
-                  }),
-                ),
-              ),
-            ),
-          ),
         ),
 
         // Right Navigation Arrow Pod (.pea-pod__nav-pod) - shown only when hidden options exist
@@ -420,6 +436,103 @@ class _PeaPodMetaballPainter extends CustomPainter {
   final int nodeCount;
   final bool isDark;
 
+  static Path buildWavePath(Size size, int nodeCount) {
+    final Path path = Path();
+    if (nodeCount <= 0) return path;
+
+    final double centerY = size.height / 2;
+    const double buttonDiameter = 52.0;
+    const double buttonSpacing = 12.0;
+    const double horizontalPad = 6.0;
+    const double crestRadius = 32.0;
+    const double troughRadius = 22.0;
+    const double stepPitch = buttonDiameter + buttonSpacing;
+
+    double nodeCenterX(int index) =>
+        horizontalPad + (buttonDiameter / 2) + index * stepPitch;
+
+    final double firstCenterX = nodeCenterX(0);
+    final double lastCenterX = nodeCenterX(nodeCount - 1);
+
+    // Start at top crest of leftmost node
+    path.moveTo(firstCenterX, centerY - crestRadius);
+
+    // Top undulating wave contour across nodes (left to right)
+    for (int nodeIndex = 0; nodeIndex < nodeCount - 1; nodeIndex++) {
+      final double currentX = nodeCenterX(nodeIndex);
+      final double nextX = nodeCenterX(nodeIndex + 1);
+      final double midX = (currentX + nextX) / 2.0;
+      final double halfSpan = midX - currentX;
+      final double controlOffset = halfSpan * 0.38;
+
+      // Descent from current crest to inter-node wave trough
+      path.cubicTo(
+        currentX + controlOffset,
+        centerY - crestRadius,
+        midX - controlOffset,
+        centerY - troughRadius,
+        midX,
+        centerY - troughRadius,
+      );
+
+      // Ascent from inter-node wave trough to next crest
+      path.cubicTo(
+        midX + controlOffset,
+        centerY - troughRadius,
+        nextX - controlOffset,
+        centerY - crestRadius,
+        nextX,
+        centerY - crestRadius,
+      );
+    }
+
+    // Smooth semicircular convex cap around rightmost node
+    path.arcToPoint(
+      Offset(lastCenterX, centerY + crestRadius),
+      radius: const Radius.circular(crestRadius),
+      clockwise: true,
+    );
+
+    // Bottom undulating wave contour across nodes (right to left)
+    for (int nodeIndex = nodeCount - 1; nodeIndex > 0; nodeIndex--) {
+      final double currentX = nodeCenterX(nodeIndex);
+      final double prevX = nodeCenterX(nodeIndex - 1);
+      final double midX = (currentX + prevX) / 2.0;
+      final double halfSpan = currentX - midX;
+      final double controlOffset = halfSpan * 0.38;
+
+      // Ascent from bottom crest to bottom inter-node wave trough
+      path.cubicTo(
+        currentX - controlOffset,
+        centerY + crestRadius,
+        midX + controlOffset,
+        centerY + troughRadius,
+        midX,
+        centerY + troughRadius,
+      );
+
+      // Descent from bottom inter-node wave trough to previous bottom crest
+      path.cubicTo(
+        midX - controlOffset,
+        centerY + troughRadius,
+        prevX + controlOffset,
+        centerY + crestRadius,
+        prevX,
+        centerY + crestRadius,
+      );
+    }
+
+    // Smooth semicircular convex cap around leftmost node
+    path.arcToPoint(
+      Offset(firstCenterX, centerY - crestRadius),
+      radius: const Radius.circular(crestRadius),
+      clockwise: true,
+    );
+
+    path.close();
+    return path;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (nodeCount <= 0) return;
@@ -429,30 +542,7 @@ class _PeaPodMetaballPainter extends CustomPainter {
           : DesignTokens.neutralGrayOneHundred
       ..style = PaintingStyle.fill;
 
-    final double centerY = size.height / 2;
-    const double buttonDiameter = 52.0;
-    const double buttonSpacing = 12.0;
-    const double horizontalPad = 6.0;
-    const double nodeRadius = 32.0;
-
-    final Path path = Path();
-    for (int nodeIndex = 0; nodeIndex < nodeCount; nodeIndex++) {
-      final double centerCoordinateX = horizontalPad + (buttonDiameter / 2) +
-          nodeIndex * (buttonDiameter + buttonSpacing);
-      path.addOval(
-        Rect.fromCircle(center: Offset(centerCoordinateX, centerY), radius: nodeRadius),
-      );
-      if (nodeIndex < nodeCount - 1) {
-        final double nextCenterCoordinateX = horizontalPad + (buttonDiameter / 2) +
-            (nodeIndex + 1) * (buttonDiameter + buttonSpacing);
-        path.addRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTRB(centerCoordinateX, centerY - 21, nextCenterCoordinateX, centerY + 21),
-            const Radius.circular(10),
-          ),
-        );
-      }
-    }
+    final Path path = buildWavePath(size, nodeCount);
 
     canvas.drawShadow(
       path,

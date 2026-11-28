@@ -55,13 +55,22 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     if (state.consoleLogs.isEmpty) return '';
     for (int index = state.consoleLogs.length - 1; index >= 0; index--) {
       final String rawLine = state.consoleLogs[index].trim();
+      final String lower = rawLine.toLowerCase();
       if (rawLine.isEmpty ||
           rawLine.startsWith('\$') ||
-          rawLine.contains('python') ||
-          rawLine.contains('scan_cli.py') ||
-          rawLine.contains('process_cli.py') ||
-          rawLine.contains('--------------------------------------------------')) {
+          lower.contains('python') ||
+          lower.contains('scan_cli.py') ||
+          lower.contains('process_cli.py') ||
+          lower.contains('traceback') ||
+          lower.contains('error') ||
+          lower.contains('failed') ||
+          lower.contains('exception') ||
+          lower.contains('exit') ||
+          lower.contains('--------------------------------------------------')) {
         continue;
+      }
+      if (lower.contains('busy') || lower.contains('503') || lower.contains('printing')) {
+        return 'Printer is currently busy';
       }
       if (rawLine.startsWith('[Notice]') ||
           rawLine.startsWith('[Warning]') ||
@@ -77,13 +86,20 @@ class _InstructionsScreenState extends State<InstructionsScreen>
           cleanLine = cleanLine.substring(8).trim();
         } else if (cleanLine.startsWith('[Success]')) {
           cleanLine = cleanLine.substring(9).trim();
+        } else if (cleanLine.startsWith('[Warning]')) {
+          cleanLine = cleanLine.substring(9).trim();
+        }
+        if (cleanLine.toLowerCase().contains('http') ||
+            cleanLine.toLowerCase().contains('code') ||
+            cleanLine.toLowerCase().contains('error') ||
+            cleanLine.toLowerCase().contains('fail')) {
+          continue;
         }
         return cleanLine;
       }
     }
     return '';
   }
-
 
   String _resolveTopTitle(
     AppState state,
@@ -92,8 +108,11 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     bool isCompleted,
     bool isError,
   ) {
+    if (state.isPrinterBusy) {
+      return 'Printer is currently busy';
+    }
     if (isError) {
-      return 'Something Went Wrong';
+      return 'Scanner Temporarily Unavailable';
     }
     if (isCompleted) {
       return 'Workflow Completed!';
@@ -104,7 +123,9 @@ class _InstructionsScreenState extends State<InstructionsScreen>
         return 'Compiling..';
       }
       if (state.activeIpcEvent != null &&
-          state.activeIpcEvent!.message.isNotEmpty) {
+          state.activeIpcEvent!.message.isNotEmpty &&
+          !state.activeIpcEvent!.message.toLowerCase().contains('error') &&
+          !state.activeIpcEvent!.message.toLowerCase().contains('fail')) {
         return state.activeIpcEvent!.message;
       }
       final String latestProgress = _findLatestProgressLog(state);
@@ -123,28 +144,17 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     return currentStep.actionButtonLabel;
   }
 
-  String _formatErrorRecordedTime(DateTime? recordedTime) {
-    if (recordedTime == null) {
-      return 'Error has been saved to error.log';
-    }
-    final int hour = recordedTime.hour;
-    final int minute = recordedTime.minute;
-    final int second = recordedTime.second;
-    final String period = hour >= 12 ? 'PM' : 'AM';
-    final int displayHour = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
-    final String displayMinute = minute.toString().padLeft(2, '0');
-    final String displaySecond = second.toString().padLeft(2, '0');
-    return 'Error at $displayHour:$displayMinute:$displaySecond $period has been saved';
-  }
-
   String _resolveTopSubtitle(
     AppState state,
     bool isProcessing,
     bool isCompleted,
     bool isError,
   ) {
+    if (state.isPrinterBusy) {
+      return 'Please wait until the printer finishes printing, then click Continue.';
+    }
     if (isError) {
-      return _formatErrorRecordedTime(state.lastErrorRecordedTime);
+      return 'Please check scanner power and connection, then click Continue.';
     }
     if (isCompleted) {
       if (state.config.workflowType == WorkflowType.compilePdf) {
@@ -202,12 +212,14 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                         currentStep,
                         isProcessing,
                         isCompleted,
+                        isDark,
                       ),
                       const SizedBox(height: 12),
                       _buildPlacementSchematicCard(
                         state,
                         currentStep,
                         isCompleted,
+                        isDark,
                       ),
                     ],
                   ),
@@ -252,6 +264,7 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                           currentStep,
                           isProcessing,
                           isCompleted,
+                          isDark,
                         ),
                       ),
                     ),
@@ -260,6 +273,7 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                       state,
                       currentStep,
                       isCompleted,
+                      isDark,
                     ),
                   ],
                 ),
@@ -307,6 +321,7 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     WorkflowInstructionStep currentStep,
     bool isProcessing,
     bool isCompleted,
+    bool isDark,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,6 +332,7 @@ class _InstructionsScreenState extends State<InstructionsScreen>
             _InstructionsBackButton(
               isProcessing: isProcessing,
               state: state,
+              isDark: isDark,
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -326,7 +342,9 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: DesignTokens.onyx,
+                  color: isDark
+                      ? DesignTokens.darkSurfaceFour
+                      : DesignTokens.onyx,
                   borderRadius: BorderRadius.circular(
                     DesignTokens.radiusPill,
                   ),
@@ -351,10 +369,10 @@ class _InstructionsScreenState extends State<InstructionsScreen>
         // Primary Headline
         Text(
           currentStep.headline.replaceAll('\n', ' '),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.w800,
-            color: DesignTokens.onyx,
+            color: isDark ? DesignTokens.pureWhite : DesignTokens.onyx,
             height: 1.15,
             letterSpacing: -0.4,
           ),
@@ -362,19 +380,23 @@ class _InstructionsScreenState extends State<InstructionsScreen>
         const SizedBox(height: 10),
         Text(
           currentStep.physicalInstruction,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.w600,
-            color: DesignTokens.neutralGrayEightHundred,
+            color: isDark
+                ? DesignTokens.neutralGrayTwoHundred
+                : DesignTokens.neutralGrayEightHundred,
             height: 1.45,
           ),
         ),
         const SizedBox(height: 6),
         Text(
           currentStep.subInstruction,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12.5,
-            color: DesignTokens.neutralGraySevenHundred,
+            color: isDark
+                ? DesignTokens.neutralGrayFourHundred
+                : DesignTokens.neutralGraySevenHundred,
             height: 1.4,
           ),
         ),
@@ -393,14 +415,22 @@ class _InstructionsScreenState extends State<InstructionsScreen>
               vertical: 12,
             ),
             decoration: BoxDecoration(
-              color: stepActive
-                  ? DesignTokens.pureWhite
-                  : DesignTokens.pureWhite.withValues(alpha: 0.55),
+              color: isDark
+                  ? (stepActive
+                      ? DesignTokens.darkSurfaceThree
+                      : DesignTokens.darkSurfaceTwo)
+                  : (stepActive
+                      ? DesignTokens.pureWhite
+                      : DesignTokens.pureWhite.withValues(alpha: 0.55)),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: stepActive
-                    ? DesignTokens.onyx
-                    : DesignTokens.neutralGrayTwoHundred,
+                color: isDark
+                    ? (stepActive
+                        ? DesignTokens.accentYellow
+                        : DesignTokens.darkSurfaceFour)
+                    : (stepActive
+                        ? DesignTokens.onyx
+                        : DesignTokens.neutralGrayTwoHundred),
                 width: stepActive ? 2.0 : 1.0,
               ),
             ),
@@ -414,7 +444,9 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                         ? DesignTokens.statusOnlineGreen
                         : (stepActive
                             ? DesignTokens.accentYellow
-                            : DesignTokens.neutralGrayTwoHundred),
+                            : (isDark
+                                ? DesignTokens.darkSurfaceFour
+                                : DesignTokens.neutralGrayTwoHundred)),
                     shape: BoxShape.circle,
                   ),
                   child: Center(
@@ -426,10 +458,14 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                           )
                         : Text(
                             '${stepItem.stepNumber}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
-                              color: DesignTokens.onyx,
+                              color: stepActive
+                                  ? DesignTokens.onyx
+                                  : (isDark
+                                      ? DesignTokens.pureWhite
+                                      : DesignTokens.onyx),
                             ),
                           ),
                   ),
@@ -444,9 +480,13 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: stepActive
-                              ? DesignTokens.onyx
-                              : DesignTokens.neutralGraySevenHundred,
+                          color: isDark
+                              ? (stepActive
+                                  ? DesignTokens.pureWhite
+                                  : DesignTokens.neutralGrayThreeHundred)
+                              : (stepActive
+                                  ? DesignTokens.onyx
+                                  : DesignTokens.neutralGraySevenHundred),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -454,9 +494,11 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                         stepItem.physicalInstruction,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: DesignTokens.neutralGraySevenHundred,
+                          color: isDark
+                              ? DesignTokens.neutralGrayFourHundred
+                              : DesignTokens.neutralGraySevenHundred,
                         ),
                       ),
                     ],
@@ -491,19 +533,23 @@ class _InstructionsScreenState extends State<InstructionsScreen>
               decoration: BoxDecoration(
                 color: isCompleted
                     ? DesignTokens.statusOnlineGreen
-                    : (isError
-                        ? DesignTokens.statusErrorRed
-                        : DesignTokens.accentYellow),
+                    : (state.isPrinterBusy
+                        ? DesignTokens.accentYellow
+                        : (isError
+                            ? DesignTokens.statusErrorRed
+                            : DesignTokens.accentYellow)),
                 borderRadius: BorderRadius.circular(
                   DesignTokens.radiusPill,
                 ),
               ),
               child: Text(
-                currentStep.badgeLabel,
+                state.isPrinterBusy
+                    ? 'PRINTER BUSY'
+                    : (isError ? 'ATTENTION REQUIRED' : currentStep.badgeLabel),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
-                  color: isCompleted || isError
+                  color: isCompleted || (isError && !state.isPrinterBusy)
                       ? DesignTokens.pureWhite
                       : DesignTokens.onyx,
                 ),
@@ -522,7 +568,7 @@ class _InstructionsScreenState extends State<InstructionsScreen>
               style: TextStyle(
                 fontSize: 25,
                 fontWeight: FontWeight.w800,
-                color: isError
+                color: isError && !state.isPrinterBusy
                     ? DesignTokens.statusErrorRed
                     : DesignTokens.pureWhite,
                 letterSpacing: -0.3,
@@ -541,7 +587,7 @@ class _InstructionsScreenState extends State<InstructionsScreen>
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12.5,
-                color: isError
+                color: isError && !state.isPrinterBusy
                     ? DesignTokens.pureWhite.withValues(alpha: 0.85)
                     : DesignTokens.neutralGrayFiveHundred,
               ),
@@ -561,6 +607,9 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                   : (_) {
                       if (_holdController.value < 1.0) {
                         _holdController.reset();
+                        if (state.isPrinterBusy) {
+                          state.clearPrinterBusy();
+                        }
                         state.triggerCurrentInstructionStep();
                       }
                     },
@@ -617,20 +666,26 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                         decoration: BoxDecoration(
                           color: isCompleted
                               ? DesignTokens.statusOnlineGreen
-                              : (isError
-                                  ? DesignTokens.statusErrorRed
-                                  : DesignTokens.accentYellow),
+                              : (state.isPrinterBusy
+                                  ? DesignTokens.accentYellow
+                                  : (isError
+                                      ? DesignTokens.statusErrorRed
+                                      : DesignTokens.accentYellow)),
                           shape: BoxShape.circle,
                           boxShadow: DesignTokens.shadowYellowButton,
                         ),
                         child: Icon(
                           isCompleted
                               ? Icons.check_rounded
-                              : (isProcessing
-                                  ? Icons.hourglass_top_rounded
-                                  : Icons.arrow_forward_rounded),
+                              : (state.isPrinterBusy
+                                  ? Icons.play_arrow_rounded
+                                  : (isProcessing
+                                      ? Icons.hourglass_top_rounded
+                                      : (isError
+                                          ? Icons.refresh_rounded
+                                          : Icons.arrow_forward_rounded))),
                           size: 30,
-                          color: isCompleted || isError
+                          color: isCompleted || (isError && !state.isPrinterBusy)
                               ? DesignTokens.pureWhite
                               : DesignTokens.onyx,
                         ),
@@ -642,14 +697,18 @@ class _InstructionsScreenState extends State<InstructionsScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              isProcessing
-                  ? 'Communicating with scanner...'
-                  : (isCompleted
-                      ? 'Click to return to Dashboard'
-                      : (state.config.workflowType == WorkflowType.compilePdf &&
-                              state.compilePdfCountdownSeconds > 0
-                          ? 'Auto-scan starting in ${state.compilePdfCountdownSeconds}s... (or hold the button)'
-                          : 'Hold the button when ready')),
+              state.isPrinterBusy
+                  ? 'Printer is busy • Click Continue when ready'
+                  : (isError
+                      ? 'Click Continue to try scanning again'
+                      : (isProcessing
+                          ? 'Communicating with scanner...'
+                          : (isCompleted
+                              ? 'Click to return to Dashboard'
+                              : (state.config.workflowType == WorkflowType.compilePdf &&
+                                      state.compilePdfCountdownSeconds > 0
+                                  ? 'Auto-scan starting in ${state.compilePdfCountdownSeconds}s... (or hold the button)'
+                                  : 'Hold the button when ready')))),
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -868,6 +927,70 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                       ),
                     ),
                   ),
+                ] else if (state.isPrinterBusy || isError) ...<Widget>[
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        state.clearPrinterBusy();
+                        state.triggerCurrentInstructionStep();
+                      },
+                      icon: const Icon(
+                        Icons.play_arrow_rounded,
+                        size: 20,
+                      ),
+                      label: const Text(
+                        'Continue',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: DesignTokens.accentYellow,
+                        foregroundColor: DesignTokens.onyx,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        elevation: 0,
+                        shadowColor: Colors.transparent,
+                        overlayColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            DesignTokens.radiusPill,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => state.cancelScan(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Cancel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: DesignTokens.darkSurfaceFive,
+                        foregroundColor: DesignTokens.pureWhite,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        elevation: 0,
+                        shadowColor: Colors.transparent,
+                        overlayColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            DesignTokens.radiusPill,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ] else ...<Widget>[
                   Expanded(
                     child: ElevatedButton.icon(
@@ -911,13 +1034,18 @@ class _InstructionsScreenState extends State<InstructionsScreen>
     AppState state,
     WorkflowInstructionStep currentStep,
     bool isCompleted,
+    bool isDark,
   ) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: DesignTokens.pureWhite,
+        color: isDark ? DesignTokens.darkSurfaceTwo : DesignTokens.pureWhite,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: DesignTokens.neutralGrayTwoHundred),
+        border: Border.all(
+          color: isDark
+              ? DesignTokens.darkSurfaceFour
+              : DesignTokens.neutralGrayTwoHundred,
+        ),
       ),
       child: Row(
         children: <Widget>[
@@ -926,19 +1054,26 @@ class _InstructionsScreenState extends State<InstructionsScreen>
             width: 78,
             height: 98,
             decoration: BoxDecoration(
-              color: DesignTokens.neutralGrayFifty,
+              color: isDark
+                  ? DesignTokens.darkSurfaceThree
+                  : DesignTokens.neutralGrayFifty,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: DesignTokens.onyx, width: 1.8),
+              border: Border.all(
+                color: isDark ? DesignTokens.darkSurfaceFive : DesignTokens.onyx,
+                width: 1.8,
+              ),
             ),
             child: Stack(
               children: <Widget>[
-                const Positioned(
+                Positioned(
                   top: 4,
                   left: 4,
                   child: Icon(
                     Icons.crop_free_rounded,
                     size: 13,
-                    color: DesignTokens.neutralGraySixHundred,
+                    color: isDark
+                        ? DesignTokens.neutralGrayFourHundred
+                        : DesignTokens.neutralGraySixHundred,
                   ),
                 ),
                 if (currentStep.schematicMode == 'legal_pass_1')
@@ -949,7 +1084,9 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                     bottom: 24,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: DesignTokens.accentYellow.withValues(alpha: 0.55),
+                        color: DesignTokens.accentYellow.withValues(
+                          alpha: isDark ? 0.85 : 0.55,
+                        ),
                         borderRadius: BorderRadius.circular(5),
                         border: Border.all(color: DesignTokens.onyx, width: 1.2),
                       ),
@@ -974,7 +1111,9 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                     bottom: 24,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: DesignTokens.accentYellow.withValues(alpha: 0.55),
+                        color: DesignTokens.accentYellow.withValues(
+                          alpha: isDark ? 0.85 : 0.55,
+                        ),
                         borderRadius: BorderRadius.circular(5),
                         border: Border.all(color: DesignTokens.onyx, width: 1.2),
                       ),
@@ -1027,8 +1166,12 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                     child: Container(
                       decoration: BoxDecoration(
                         color: isCompleted
-                            ? DesignTokens.statusOnlineGreen.withValues(alpha: 0.22)
-                            : DesignTokens.accentYellow.withValues(alpha: 0.45),
+                            ? DesignTokens.statusOnlineGreen.withValues(
+                                alpha: isDark ? 0.75 : 0.22,
+                              )
+                            : DesignTokens.accentYellow.withValues(
+                                alpha: isDark ? 0.85 : 0.45,
+                              ),
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: DesignTokens.onyx, width: 1.2),
                       ),
@@ -1036,10 +1179,12 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                         child: Text(
                           state.config.paperSize.toUpperCase(),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9,
                             fontWeight: FontWeight.w900,
-                            color: DesignTokens.onyx,
+                            color: isCompleted && isDark
+                                ? DesignTokens.pureWhite
+                                : DesignTokens.onyx,
                           ),
                         ),
                       ),
@@ -1057,10 +1202,10 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                   isCompleted
                       ? 'Output Saved (${state.generatedFiles.length} file${state.generatedFiles.length == 1 ? "" : "s"})'
                       : 'Platen Origin (0,0) Alignment Guide',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
-                    color: DesignTokens.onyx,
+                    color: isDark ? DesignTokens.pureWhite : DesignTokens.onyx,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1069,9 +1214,11 @@ class _InstructionsScreenState extends State<InstructionsScreen>
                       'Target folder: ${state.config.outputDirectory}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: DesignTokens.neutralGraySevenHundred,
+                    color: isDark
+                        ? DesignTokens.neutralGrayFourHundred
+                        : DesignTokens.neutralGraySevenHundred,
                   ),
                 ),
               ],
@@ -1129,10 +1276,12 @@ class _InstructionsBackButton extends StatefulWidget {
   const _InstructionsBackButton({
     required this.isProcessing,
     required this.state,
+    required this.isDark,
   });
 
   final bool isProcessing;
   final AppState state;
+  final bool isDark;
 
   @override
   State<_InstructionsBackButton> createState() => _InstructionsBackButtonState();
@@ -1143,6 +1292,7 @@ class _InstructionsBackButtonState extends State<_InstructionsBackButton> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = widget.isDark;
     return Tooltip(
       message: 'Back to Options Deck',
       child: MouseRegion(
@@ -1160,15 +1310,17 @@ class _InstructionsBackButtonState extends State<_InstructionsBackButton> {
           child: Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(
-              color: DesignTokens.neutralGrayOneHundred,
+            decoration: BoxDecoration(
+              color: isDark
+                  ? DesignTokens.darkSurfaceFour
+                  : DesignTokens.neutralGrayOneHundred,
               shape: BoxShape.circle,
             ),
             child: Center(
               child: AnimatedLineIcon(
                 type: LineIconType.arrowBack,
                 isHovered: _isHovered,
-                color: DesignTokens.onyx,
+                color: isDark ? DesignTokens.pureWhite : DesignTokens.onyx,
                 size: 20,
               ),
             ),

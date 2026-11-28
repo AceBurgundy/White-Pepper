@@ -47,10 +47,15 @@ class WhitePepperApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDarkMode = context.select<AppState, bool>(
+      (AppState state) => state.isDarkMode,
+    );
     return MaterialApp(
       title: 'White-Pepper Desktop',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       home: const DashboardScreen(),
     );
   }

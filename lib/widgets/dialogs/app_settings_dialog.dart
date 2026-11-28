@@ -213,10 +213,9 @@ class _AppSettingsDialogState extends State<AppSettingsDialog> {
               children: <int>[75, 100, 200, 300, 600, 1200].map((int dpi) {
                 return _buildToggleChip(
                   label: '$dpi DPI',
-                  isSelected: state.config.dpi == dpi,
+                  isSelected: state.globalDefaultDpi == dpi,
                   onTap: () {
-                    state.config.dpi = dpi;
-                    state.updateConfig(state.config);
+                    state.setGlobalDefaultDpi(dpi);
                   },
                   isDark: isDark,
                 );
@@ -229,6 +228,7 @@ class _AppSettingsDialogState extends State<AppSettingsDialog> {
             const SizedBox(height: 10),
             TextField(
               controller: _directoryController,
+              cursorColor: isDark ? DesignTokens.accentYellow : DesignTokens.onyx,
               onChanged: (String value) {
                 state.config.outputDirectory = value;
                 state.updateConfig(state.config);
